@@ -1,7 +1,7 @@
 import path from 'node:path';
 import express from 'express';
 import {createServer as createViteServer} from 'vite';
-import {getApiApp} from './server-app.ts';
+import {getApiApp} from './api/index.ts';
 
 const PORT = Number(process.env.PORT || 3000);
 const IS_PRODUCTION = process.env.NODE_ENV === 'production';
