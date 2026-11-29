@@ -1,0 +1,6 @@
+{
+  "name": "College Photo Gallery",
+  "description": "Department-wise college photo gallery and mobile camera upload system with built-in database storage.",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
