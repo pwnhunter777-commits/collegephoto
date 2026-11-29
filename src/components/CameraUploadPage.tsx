@@ -1,4 +1,4 @@
-import {useEffect, useRef, useState, type ChangeEvent} from 'react';
+import {useRef, useState, type ChangeEvent} from 'react';
 import {
   ArrowLeft,
   Camera,
@@ -56,18 +56,11 @@ export function CameraUploadPage({
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [uploadedCount, setUploadedCount] = useState<number | null>(null);
 
+  const [uploadedSlotIndices, setUploadedSlotIndices] = useState<number[]>([]);
+
   const cameraInputRefs = useRef<Array<HTMLInputElement | null>>([]);
   const galleryInputRefs = useRef<Array<HTMLInputElement | null>>([]);
   const titleInputRefs = useRef<Array<HTMLInputElement | null>>([]);
-  const progressTimerRef = useRef<number | null>(null);
-
-  useEffect(() => {
-    return () => {
-      if (progressTimerRef.current !== null) {
-        window.clearInterval(progressTimerRef.current);
-      }
-    };
-  }, []);
 
   const capturedSlots = slots.filter((s): s is PendingPhotoSlot => s !== null);
   const capturedCount = capturedSlots.length;
@@ -106,6 +99,7 @@ export function CameraUploadPage({
         };
         return next;
       });
+      setUploadedSlotIndices((prev) => prev.filter((idx) => idx !== slotIndex));
       setSubmissionId(createSubmissionId());
     } catch (err) {
       setSlotErrors((prev) => ({
@@ -151,6 +145,7 @@ export function CameraUploadPage({
       delete next[slotIndex];
       return next;
     });
+    setUploadedSlotIndices((prev) => prev.filter((idx) => idx !== slotIndex));
     setSubmissionId(createSubmissionId());
   };
 
@@ -201,46 +196,48 @@ export function CameraUploadPage({
     }
 
     setSubmitting(true);
-    setUploadProgress(15);
+    setUploadProgress(10);
     setUploadStatusText(`Preparing ${capturedCount} ${capturedCount === 1 ? 'photo' : 'photos'}…`);
 
-    if (progressTimerRef.current !== null) {
-      window.clearInterval(progressTimerRef.current);
-      progressTimerRef.current = null;
-    }
+    const completedSlots = new Set(uploadedSlotIndices);
+    const trimmedName = uploaderName.trim();
 
     try {
-      progressTimerRef.current = window.setInterval(() => {
-        setUploadProgress((prev) => (prev < 88 ? prev + 7 : prev));
-      }, 350);
+      for (let i = 0; i < capturedSlots.length; i++) {
+        const slot = capturedSlots[i];
+        if (completedSlots.has(slot.slotIndex)) {
+          setUploadProgress(Math.round(((i + 1) / capturedSlots.length) * 100));
+          continue;
+        }
 
-      setUploadStatusText(
-        `Uploading ${capturedCount} ${capturedCount === 1 ? 'photo' : 'photos'} to ${department}…`,
-      );
+        const startPct = Math.max(10, Math.round((i / capturedSlots.length) * 100));
+        setUploadProgress(startPct);
+        setUploadStatusText(
+          `Uploading photo ${i + 1} of ${capturedSlots.length} to ${department}…`,
+        );
 
-      await uploadBatchPhotos({
-        uploaderName: uploaderName.trim(),
-        department,
-        submissionId,
-        photos: capturedSlots.map((slot) => ({
-          imageName: slot.title.trim(),
-          mimeType: slot.mimeType,
-          base64Data: slot.base64Data,
-        })),
-      });
+        await uploadBatchPhotos({
+          uploaderName: trimmedName,
+          department,
+          submissionId: `${submissionId}_slot_${slot.slotIndex}`,
+          photos: [
+            {
+              imageName: slot.title.trim(),
+              mimeType: slot.mimeType,
+              base64Data: slot.base64Data,
+            },
+          ],
+        });
 
-      if (progressTimerRef.current !== null) {
-        window.clearInterval(progressTimerRef.current);
-        progressTimerRef.current = null;
+        completedSlots.add(slot.slotIndex);
+        setUploadedSlotIndices(Array.from(completedSlots));
+        setUploadProgress(Math.round(((i + 1) / capturedSlots.length) * 100));
       }
+
       setUploadProgress(100);
       setUploadStatusText('Upload complete!');
       setUploadedCount(capturedCount);
     } catch (err) {
-      if (progressTimerRef.current !== null) {
-        window.clearInterval(progressTimerRef.current);
-        progressTimerRef.current = null;
-      }
       setUploadProgress(0);
       setUploadStatusText('');
       setSubmitError(

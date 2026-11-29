@@ -166,10 +166,11 @@ async function createStorageBackend(): Promise<StorageBackend> {
   await ensureDirectories();
 
   try {
-    const sqliteMod = await import('node:sqlite');
+    const sqliteSpecifier = `node:${'sqlite'}`;
+    const sqliteMod = (await import(sqliteSpecifier)) as typeof import('node:sqlite');
     const db = new sqliteMod.DatabaseSync(DB_PATH);
     db.exec(`
-      PRAGMA journal_mode = WAL;
+      ${process.env.VERCEL ? '' : 'PRAGMA journal_mode = WAL;'}
       CREATE TABLE IF NOT EXISTS photos (
         image_id TEXT PRIMARY KEY,
         image_name TEXT NOT NULL,
@@ -435,7 +436,29 @@ async function buildApiApp(): Promise<Express> {
 
   const app = express();
   app.set('trust proxy', 1);
-  app.use(express.json({limit: '48mb'}));
+  const jsonParser = express.json({limit: '25mb'});
+  app.use((req, res, next) => {
+    if (typeof req.body === 'string') {
+      try {
+        req.body = req.body.trim() ? JSON.parse(req.body) : {};
+      } catch {
+        res.status(400).json({ok: false, error: 'Invalid JSON request body.'});
+        return;
+      }
+      next();
+      return;
+    }
+    if (req.body !== undefined && typeof req.body === 'object' && req.body !== null) {
+      next();
+      return;
+    }
+    if (req.readableEnded) {
+      req.body = {};
+      next();
+      return;
+    }
+    jsonParser(req, res, next);
+  });
 
   app.get('/api/health', (_req, res) => {
     res.json({ok: true, backendMode: storage.mode});

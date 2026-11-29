@@ -84,7 +84,7 @@ export function HomePage({
           </h2>
         </div>
 
-        <div className="grid grid-cols-2 gap-3.5 sm:grid-cols-3 lg:grid-cols-5">
+        <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-5">
           {DEPARTMENTS.map((dept) => {
             const summary = summaries.find((s) => s.department === dept);
             return (
@@ -129,10 +129,10 @@ function DepartmentCard({
     <button
       type="button"
       onClick={onSelect}
-      className="group flex w-full flex-col overflow-hidden rounded-2xl border border-slate-200/90 bg-white text-left shadow-xs transition-all duration-200 hover:-translate-y-0.5 hover:border-emerald-700/40 hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
+      className="group flex h-full w-full flex-col overflow-hidden rounded-2xl border border-slate-200/90 bg-white text-left shadow-xs transition-all duration-200 hover:-translate-y-0.5 hover:border-emerald-700/40 hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
     >
       {/* Compact Preview Frame */}
-      <div className="relative h-24 w-full overflow-hidden bg-slate-100 sm:h-28">
+      <div className="relative h-24 w-full shrink-0 overflow-hidden bg-slate-100 sm:h-28">
         {loading ? (
           <div className="h-full w-full animate-pulse bg-slate-200/70" />
         ) : showPreview && latest ? (
@@ -145,38 +145,39 @@ function DepartmentCard({
               onError={() => setImgFailed(true)}
               className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
             />
-            <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/75 via-black/30 to-transparent px-2.5 pb-1.5 pt-5">
+            <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/75 via-black/30 to-transparent px-3 pb-1.5 pt-5">
               <p className="truncate text-[11px] font-medium text-white/95">
                 {latest.imageName}
               </p>
             </div>
           </>
         ) : (
-          <div className="flex h-full w-full flex-col items-center justify-center bg-gradient-to-br from-emerald-50 via-white to-slate-50 px-3 text-center">
-            <div className="mb-1.5 flex h-8 w-8 items-center justify-center rounded-xl border border-emerald-200/80 bg-white text-emerald-700 shadow-2xs transition-transform duration-200 group-hover:scale-105">
-              <FolderOpen className="h-4 w-4" />
+          <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-emerald-50/90 via-white to-slate-50">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-emerald-200/80 bg-white text-emerald-700 shadow-2xs transition-transform duration-200 group-hover:scale-105">
+              <FolderOpen className="h-5 w-5" />
             </div>
-            <p className="truncate font-display text-xs font-semibold text-slate-800">
-              {department}
-            </p>
           </div>
         )}
       </div>
 
       {/* Compact Card Body */}
-      <div className="flex flex-1 items-center justify-between gap-2 p-3.5">
-        <div className="min-w-0">
-          <h3 className="truncate font-display text-sm font-bold text-slate-900 group-hover:text-emerald-800 sm:text-base">
+      <div className="flex min-h-[72px] flex-1 items-center justify-between gap-2.5 px-3.5 py-3">
+        <div className="min-w-0 flex-1">
+          <h3 className="truncate font-display text-sm font-bold leading-5 text-slate-900 group-hover:text-emerald-800">
             {department}
           </h3>
-          <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-slate-500 tabular-nums">
-            <span className="font-medium text-slate-700">
+          <div className="mt-1 flex items-center gap-1.5 overflow-hidden whitespace-nowrap text-[11px] leading-4 text-slate-500 tabular-nums">
+            <span className="shrink-0 font-medium text-slate-700">
               {loading ? '—' : `${count} ${count === 1 ? 'Photo' : 'Photos'}`}
             </span>
             {latest && (
               <>
-                <span aria-hidden="true">·</span>
-                <span className="truncate">{formatDisplayDate(latest.uploadDate)}</span>
+                <span aria-hidden="true" className="shrink-0">
+                  ·
+                </span>
+                <span className="min-w-0 truncate">
+                  {formatDisplayDate(latest.uploadDate)}
+                </span>
               </>
             )}
           </div>

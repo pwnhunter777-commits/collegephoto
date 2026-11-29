@@ -53,8 +53,9 @@ export interface ProcessedImageResult {
   sizeBytes: number;
 }
 
-const MAX_DIMENSION = 1400;
-const JPEG_QUALITY = 0.82;
+const MAX_DIMENSION = 1280;
+const JPEG_QUALITY = 0.8;
+const MAX_COMPRESSED_BYTES = 900 * 1024;
 const MAX_INPUT_BYTES = 25 * 1024 * 1024;
 
 const SUPPORTED_SERVER_MIMES = new Set([
@@ -108,17 +109,27 @@ export async function processImageFile(file: File): Promise<ProcessedImageResult
     }
     ctx.drawImage(img, 0, 0, targetW, targetH);
 
-    const outputMime =
-      file.type === 'image/png' && file.size < 400 * 1024
+    let outputMime =
+      file.type === 'image/png' && file.size < 300 * 1024
         ? 'image/png'
         : 'image/jpeg';
 
-    const compressedDataUrl = canvas.toDataURL(
+    let compressedDataUrl = canvas.toDataURL(
       outputMime,
       outputMime === 'image/jpeg' ? JPEG_QUALITY : undefined,
     );
-    const base64Part = compressedDataUrl.split(',')[1] || '';
-    const approxBytes = Math.ceil((base64Part.length * 3) / 4);
+    let base64Part = compressedDataUrl.split(',')[1] || '';
+    let approxBytes = Math.ceil((base64Part.length * 3) / 4);
+
+    if (approxBytes > MAX_COMPRESSED_BYTES) {
+      outputMime = 'image/jpeg';
+      for (const quality of [0.68, 0.56, 0.45]) {
+        compressedDataUrl = canvas.toDataURL('image/jpeg', quality);
+        base64Part = compressedDataUrl.split(',')[1] || '';
+        approxBytes = Math.ceil((base64Part.length * 3) / 4);
+        if (approxBytes <= MAX_COMPRESSED_BYTES) break;
+      }
+    }
 
     return {
       previewUrl: compressedDataUrl,
@@ -131,6 +142,11 @@ export async function processImageFile(file: File): Promise<ProcessedImageResult
     if (!SUPPORTED_SERVER_MIMES.has(inferredMime)) {
       throw new Error(
         'This image format could not be processed in the browser. Please use JPG, PNG, or WebP.',
+      );
+    }
+    if (file.size > 2.5 * 1024 * 1024) {
+      throw new Error(
+        'This image is too large to upload without resizing. Please use a JPG or PNG under 2.5 MB.',
       );
     }
     const base64Part = dataUrl.split(',')[1] || '';

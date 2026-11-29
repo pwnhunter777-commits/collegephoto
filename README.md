@@ -66,6 +66,8 @@ npm start
 
 Open `http://localhost:3000`.
 
+> **Note on Vercel Serverless Hosting:** Photos are compressed and uploaded one by one to stay under Vercel's 4.5 MB request payload limit. Because Vercel's built-in `/tmp` filesystem is temporary across serverless instances and cold starts, run `npm start` on a persistent Node host (or attach persistent object/database storage) for permanent multi-device photo retention.
+
 ---
 
 ## 4. Mobile & Desktop Testing Guide

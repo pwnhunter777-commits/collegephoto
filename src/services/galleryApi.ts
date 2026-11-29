@@ -16,12 +16,53 @@ export interface AdminStatusResponse {
   needsSetup: boolean;
 }
 
+interface ApiErrorShape {
+  ok?: boolean;
+  error?: string;
+}
+
+async function parseApiResponse<T extends ApiErrorShape>(
+  res: Response,
+  fallbackError: string,
+): Promise<T> {
+  const rawText = await res.text();
+  let parsed: T | null = null;
+  if (rawText) {
+    try {
+      parsed = JSON.parse(rawText) as T;
+    } catch {
+      parsed = null;
+    }
+  }
+
+  if (!res.ok || !parsed || parsed.ok === false) {
+    if (parsed?.error) {
+      throw new Error(parsed.error);
+    }
+    if (res.status === 413) {
+      throw new Error('Photo payload is too large for the server limit. Please retake or pick a smaller image.');
+    }
+    if (res.status === 504) {
+      throw new Error('Upload timed out on the server. Please try again.');
+    }
+    const trimmed = rawText.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+    throw new Error(
+      trimmed && trimmed.length < 180
+        ? trimmed
+        : `${fallbackError} (HTTP ${res.status})`,
+    );
+  }
+
+  return parsed;
+}
+
 export async function fetchDepartmentSummaries(): Promise<DepartmentSummary[]> {
   const res = await fetch('/api/departments/summary');
-  const data = await res.json();
-  if (!res.ok || !data.ok) {
-    throw new Error(data.error || 'Failed to load departments.');
-  }
+  const data = await parseApiResponse<{
+    ok: boolean;
+    departments?: DepartmentSummary[];
+    error?: string;
+  }>(res, 'Failed to load departments.');
   return data.departments || [];
 }
 
@@ -32,10 +73,11 @@ export async function fetchDepartmentPhotos(
     ? `/api/photos?department=${encodeURIComponent(department)}`
     : '/api/photos';
   const res = await fetch(query);
-  const data = await res.json();
-  if (!res.ok || !data.ok) {
-    throw new Error(data.error || 'Failed to load photos.');
-  }
+  const data = await parseApiResponse<{
+    ok: boolean;
+    photos?: PhotoRecord[];
+    error?: string;
+  }>(res, 'Failed to load photos.');
   return data.photos || [];
 }
 
@@ -50,10 +92,11 @@ export async function uploadBatchPhotos(params: {
     headers: {'Content-Type': 'application/json'},
     body: JSON.stringify(params),
   });
-  const data = await res.json();
-  if (!res.ok || !data.ok) {
-    throw new Error(data.error || 'Photo upload failed.');
-  }
+  const data = await parseApiResponse<{
+    ok: boolean;
+    uploaded?: PhotoRecord[];
+    error?: string;
+  }>(res, 'Photo upload failed.');
   return data.uploaded || [];
 }
 
@@ -76,7 +119,10 @@ export async function downloadPhotoFile(photo: PhotoRecord): Promise<void> {
 // Admin API helpers (session token kept strictly in JS memory, never localStorage)
 export async function fetchAdminStatus(): Promise<AdminStatusResponse> {
   const res = await fetch('/api/admin/status');
-  return res.json();
+  return parseApiResponse<AdminStatusResponse & ApiErrorShape>(
+    res,
+    'Failed to check admin status.',
+  );
 }
 
 export async function setupAdminPassword(password: string): Promise<string> {
@@ -85,9 +131,13 @@ export async function setupAdminPassword(password: string): Promise<string> {
     headers: {'Content-Type': 'application/json'},
     body: JSON.stringify({password}),
   });
-  const data = await res.json();
-  if (!res.ok || !data.ok || !data.token) {
-    throw new Error(data.error || 'Failed to set up admin password.');
+  const data = await parseApiResponse<{
+    ok: boolean;
+    token?: string;
+    error?: string;
+  }>(res, 'Failed to set up admin password.');
+  if (!data.token) {
+    throw new Error('Failed to set up admin password.');
   }
   return data.token;
 }
@@ -98,9 +148,13 @@ export async function loginAdmin(password: string): Promise<string> {
     headers: {'Content-Type': 'application/json'},
     body: JSON.stringify({password}),
   });
-  const data = await res.json();
-  if (!res.ok || !data.ok || !data.token) {
-    throw new Error(data.error || 'Incorrect admin password.');
+  const data = await parseApiResponse<{
+    ok: boolean;
+    token?: string;
+    error?: string;
+  }>(res, 'Incorrect admin password.');
+  if (!data.token) {
+    throw new Error('Incorrect admin password.');
   }
   return data.token;
 }
@@ -123,10 +177,11 @@ export async function fetchAdminPhotos(
   const res = await fetch(query, {
     headers: {Authorization: `Bearer ${token}`},
   });
-  const data = await res.json();
-  if (!res.ok || !data.ok) {
-    throw new Error(data.error || 'Failed to load admin photos.');
-  }
+  const data = await parseApiResponse<{
+    ok: boolean;
+    photos?: PhotoRecord[];
+    error?: string;
+  }>(res, 'Failed to load admin photos.');
   return data.photos || [];
 }
 
@@ -138,8 +193,8 @@ export async function deleteAdminPhoto(
     method: 'DELETE',
     headers: {Authorization: `Bearer ${token}`},
   });
-  const data = await res.json();
-  if (!res.ok || !data.ok) {
-    throw new Error(data.error || 'Failed to delete photo.');
-  }
+  await parseApiResponse<{ok: boolean; error?: string}>(
+    res,
+    'Failed to delete photo.',
+  );
 }
