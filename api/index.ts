@@ -27,6 +27,7 @@ export interface PhotoRecord {
   uploadDate: string;
   uploadTime: string;
   fileName: string;
+  estimatedPrice?: string;
   createdAtIso: string;
 }
 
@@ -169,6 +170,7 @@ function mapRowToPhotoRecord(row: Record<string, unknown>): PhotoRecord {
     uploadDate: String(row.upload_date),
     uploadTime: String(row.upload_time),
     fileName: String(row.file_name),
+    estimatedPrice: row.estimated_price ? String(row.estimated_price) : '',
     createdAtIso: String(row.created_at_iso),
   };
 }
@@ -203,6 +205,7 @@ async function createStorageBackend(): Promise<StorageBackend> {
         upload_date TEXT NOT NULL,
         upload_time TEXT NOT NULL,
         file_name TEXT NOT NULL,
+        estimated_price TEXT NOT NULL DEFAULT '',
         created_at_iso TEXT NOT NULL
       );
       CREATE INDEX IF NOT EXISTS idx_photos_department_created
@@ -219,6 +222,16 @@ async function createStorageBackend(): Promise<StorageBackend> {
       );
     `);
 
+    // Ensure estimated_price column exists on pre-existing SQLite databases
+    try {
+      const cols = db.prepare('PRAGMA table_info(photos)').all() as Array<{name: string}>;
+      if (!cols.some((c) => c.name === 'estimated_price')) {
+        db.exec("ALTER TABLE photos ADD COLUMN estimated_price TEXT NOT NULL DEFAULT ''");
+      }
+    } catch {
+      // Ignore column check errors
+    }
+
     // One-time migration of legacy JSON records into SQLite
     try {
       const existingCount = (
@@ -232,8 +245,8 @@ async function createStorageBackend(): Promise<StorageBackend> {
             const insertLegacy = db.prepare(`
               INSERT OR IGNORE INTO photos (
                 image_id, image_name, uploader_name, department,
-                image_url, upload_date, upload_time, file_name, created_at_iso
-              ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                image_url, upload_date, upload_time, file_name, estimated_price, created_at_iso
+              ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             `);
             for (const rec of parsed) {
               if (rec && isDepartment(rec.department) && rec.imageId) {
@@ -246,6 +259,7 @@ async function createStorageBackend(): Promise<StorageBackend> {
                   String(rec.uploadDate || ''),
                   String(rec.uploadTime || ''),
                   String(rec.fileName || ''),
+                  String(rec.estimatedPrice || ''),
                   String(rec.createdAtIso || `${rec.uploadDate}T${rec.uploadTime}`),
                 );
               }
@@ -320,8 +334,8 @@ async function createStorageBackend(): Promise<StorageBackend> {
         const insertPhoto = db.prepare(`
           INSERT INTO photos (
             image_id, image_name, uploader_name, department,
-            image_url, upload_date, upload_time, file_name, created_at_iso
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            image_url, upload_date, upload_time, file_name, estimated_price, created_at_iso
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         `);
         const insertSub = db.prepare(
           'INSERT INTO submissions (submission_id, created_at) VALUES (?, ?)',
@@ -338,6 +352,7 @@ async function createStorageBackend(): Promise<StorageBackend> {
               rec.uploadDate,
               rec.uploadTime,
               rec.fileName,
+              rec.estimatedPrice || '',
               rec.createdAtIso,
             );
           }
@@ -565,6 +580,7 @@ async function buildApiApp(): Promise<Express> {
 
       const prepared: Array<{
         imageName: string;
+        estimatedPrice: string;
         mimeType: string;
         buffer: Buffer;
       }> = [];
@@ -572,6 +588,7 @@ async function buildApiApp(): Promise<Express> {
       for (let i = 0; i < photos.length; i++) {
         const item = photos[i] || {};
         const imageName = sanitizeText(item.imageName, 100);
+        const estimatedPrice = sanitizeText(item.estimatedPrice, 30);
         const mimeType = String(item.mimeType || 'image/jpeg').toLowerCase().trim();
         let base64Data = String(item.base64Data || '').trim();
 
@@ -600,6 +617,7 @@ async function buildApiApp(): Promise<Express> {
         }
         prepared.push({
           imageName,
+          estimatedPrice,
           mimeType: mimeType === 'image/jpg' ? 'image/jpeg' : mimeType,
           buffer,
         });
@@ -649,6 +667,7 @@ async function buildApiApp(): Promise<Express> {
             uploadDate,
             uploadTime,
             fileName,
+            estimatedPrice: item.estimatedPrice,
             createdAtIso: now.toISOString(),
           });
         }
@@ -734,22 +753,22 @@ async function buildApiApp(): Promise<Express> {
       if (envPassword) {
         res.status(409).json({
           ok: false,
-          error: 'Admin password is already configured via server environment.',
+          error: 'Admin PIN is already configured via server environment.',
         });
         return;
       }
 
       const existing = await storage.getAdminAuth();
       if (existing) {
-        res.status(409).json({ok: false, error: 'Admin password has already been claimed.'});
+        res.status(409).json({ok: false, error: 'Admin PIN has already been claimed.'});
         return;
       }
 
       const password = typeof req.body?.password === 'string' ? req.body.password : '';
-      if (password.length < 6 || password.length > 128) {
+      if (!/^\d{4,12}$/.test(password)) {
         res.status(400).json({
           ok: false,
-          error: 'Choose an admin password between 6 and 128 characters.',
+          error: 'Choose a numeric admin PIN between 4 and 12 digits.',
         });
         return;
       }
@@ -770,14 +789,14 @@ async function buildApiApp(): Promise<Express> {
   app.post('/api/admin/login', async (req, res) => {
     const password = typeof req.body?.password === 'string' ? req.body.password : '';
     if (!password) {
-      res.status(400).json({ok: false, error: 'Admin password is required.'});
+      res.status(400).json({ok: false, error: 'Admin PIN is required.'});
       return;
     }
 
     const envPassword = (process.env.ADMIN_PASSWORD || '').trim();
     if (envPassword) {
       if (!timingSafeMatch(password, envPassword)) {
-        res.status(401).json({ok: false, error: 'Incorrect admin password.'});
+        res.status(401).json({ok: false, error: 'Incorrect admin PIN.'});
         return;
       }
       res.json({ok: true, token: issueAdminToken()});
@@ -789,13 +808,13 @@ async function buildApiApp(): Promise<Express> {
       res.status(400).json({
         ok: false,
         needsSetup: true,
-        error: 'Admin password has not been set up yet.',
+        error: 'Admin PIN has not been set up yet.',
       });
       return;
     }
 
     if (!verifyScryptPassword(password, claimed)) {
-      res.status(401).json({ok: false, error: 'Incorrect admin password.'});
+      res.status(401).json({ok: false, error: 'Incorrect admin PIN.'});
       return;
     }
 

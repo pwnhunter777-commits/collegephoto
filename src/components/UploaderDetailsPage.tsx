@@ -1,5 +1,5 @@
 import {useEffect, useState, type FormEvent} from 'react';
-import {ArrowLeft, ArrowRight, UserCheck} from 'lucide-react';
+import {ArrowLeft, ArrowRight} from 'lucide-react';
 import {DEPARTMENTS, type DepartmentName} from '../types/gallery';
 import {
   loadUploaderFromStorage,
@@ -23,18 +23,15 @@ export function UploaderDetailsPage({
   const [department, setDepartment] = useState<DepartmentName | ''>(
     initialDepartment || '',
   );
-  const [rememberedLoaded, setRememberedLoaded] = useState(false);
   const [errors, setErrors] = useState<{name?: string; department?: string}>({});
 
   useEffect(() => {
     const stored = loadUploaderFromStorage();
     if (!initialName && stored.name) {
       setName(stored.name);
-      setRememberedLoaded(true);
     }
     if (!initialDepartment && stored.department) {
       setDepartment(stored.department);
-      setRememberedLoaded(true);
     }
   }, [initialName, initialDepartment]);
 
@@ -77,29 +74,7 @@ export function UploaderDetailsPage({
       </div>
 
       <section className="rounded-3xl border border-slate-200/90 bg-white p-6 shadow-xs sm:p-10">
-        <div className="space-y-2 border-b border-slate-100 pb-6">
-          <p className="text-xs font-semibold tracking-wide text-emerald-800">
-            Step 1 of 2 · Uploader Details
-          </p>
-          <h1 className="font-display text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
-            Who is uploading?
-          </h1>
-          <p className="text-sm text-slate-600">
-            Enter your name and select the department where these photos belong. Your
-            details will be remembered on this device for future uploads.
-          </p>
-        </div>
-
-        {rememberedLoaded && (
-          <div className="mt-5 flex items-center gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50/70 px-4 py-3 text-xs font-medium text-emerald-900">
-            <UserCheck className="h-4 w-4 shrink-0 text-emerald-700" />
-            <span>
-              Loaded your previously saved details. You can edit them below if needed.
-            </span>
-          </div>
-        )}
-
-        <form onSubmit={handleSubmit} noValidate className="mt-6 space-y-6">
+        <form onSubmit={handleSubmit} noValidate className="space-y-6">
           <div>
             <label
               htmlFor="uploader-name"

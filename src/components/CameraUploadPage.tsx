@@ -6,7 +6,6 @@ import {
   FolderUp,
   ImagePlus,
   Loader2,
-  Pencil,
   RefreshCw,
   Trash2,
   UploadCloud,
@@ -24,6 +23,14 @@ interface CameraUploadPageProps {
 }
 
 const MAX_SLOTS = 4;
+const PHOTO_TITLE_OPTIONS = [
+  'Frame',
+  'Bouquet',
+  'Wall hangings',
+  'Artwork',
+  'Crafter',
+  'Other items',
+] as const;
 
 function createSubmissionId(): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
@@ -48,6 +55,7 @@ export function CameraUploadPage({
   const [processingSlot, setProcessingSlot] = useState<number | null>(null);
   const [slotErrors, setSlotErrors] = useState<Record<number, string>>({});
   const [titleErrors, setTitleErrors] = useState<Record<number, string>>({});
+  const [priceErrors, setPriceErrors] = useState<Record<number, string>>({});
   const [submissionId, setSubmissionId] = useState<string>(() => createSubmissionId());
 
   const [submitting, setSubmitting] = useState(false);
@@ -60,7 +68,8 @@ export function CameraUploadPage({
 
   const cameraInputRefs = useRef<Array<HTMLInputElement | null>>([]);
   const galleryInputRefs = useRef<Array<HTMLInputElement | null>>([]);
-  const titleInputRefs = useRef<Array<HTMLInputElement | null>>([]);
+  const titleInputRefs = useRef<Array<HTMLSelectElement | null>>([]);
+  const priceInputRefs = useRef<Array<HTMLInputElement | null>>([]);
 
   const capturedSlots = slots.filter((s): s is PendingPhotoSlot => s !== null);
   const capturedCount = capturedSlots.length;
@@ -88,12 +97,14 @@ export function CameraUploadPage({
       setSlots((prev) => {
         const next = [...prev];
         const existingTitle = next[slotIndex]?.title || '';
+        const existingPrice = next[slotIndex]?.estimatedPrice || '';
         next[slotIndex] = {
           slotIndex,
           previewUrl: processed.previewUrl,
           base64Data: processed.base64Data,
           mimeType: processed.mimeType,
           title: existingTitle,
+          estimatedPrice: existingPrice,
           originalFileName: file.name,
           sizeBytes: processed.sizeBytes,
         };
@@ -129,6 +140,23 @@ export function CameraUploadPage({
     }
   };
 
+  const handlePriceChange = (slotIndex: number, value: string) => {
+    setSlots((prev) => {
+      const next = [...prev];
+      const current = next[slotIndex];
+      if (!current) return prev;
+      next[slotIndex] = {...current, estimatedPrice: value};
+      return next;
+    });
+    if (value.trim()) {
+      setPriceErrors((prev) => {
+        const next = {...prev};
+        delete next[slotIndex];
+        return next;
+      });
+    }
+  };
+
   const handleRemoveSlot = (slotIndex: number) => {
     setSlots((prev) => {
       const next = [...prev];
@@ -136,6 +164,11 @@ export function CameraUploadPage({
       return next;
     });
     setTitleErrors((prev) => {
+      const next = {...prev};
+      delete next[slotIndex];
+      return next;
+    });
+    setPriceErrors((prev) => {
       const next = {...prev};
       delete next[slotIndex];
       return next;
@@ -175,22 +208,38 @@ export function CameraUploadPage({
     }
 
     const nextTitleErrors: Record<number, string> = {};
+    const nextPriceErrors: Record<number, string> = {};
     let firstMissingTitleSlot: number | null = null;
+    let firstMissingPriceSlot: number | null = null;
 
     for (const slot of capturedSlots) {
       if (!slot.title.trim()) {
-        nextTitleErrors[slot.slotIndex] = 'Please enter a photo title.';
+        nextTitleErrors[slot.slotIndex] = 'Please select a photo title.';
         if (firstMissingTitleSlot === null) {
           firstMissingTitleSlot = slot.slotIndex;
         }
       }
+      if (!slot.estimatedPrice.trim()) {
+        nextPriceErrors[slot.slotIndex] = 'Please enter an estimated selling price.';
+        if (firstMissingPriceSlot === null) {
+          firstMissingPriceSlot = slot.slotIndex;
+        }
+      }
     }
 
-    if (Object.keys(nextTitleErrors).length > 0) {
+    if (
+      Object.keys(nextTitleErrors).length > 0 ||
+      Object.keys(nextPriceErrors).length > 0
+    ) {
       setTitleErrors(nextTitleErrors);
-      setSubmitError('Every captured photo must have a title before uploading.');
+      setPriceErrors(nextPriceErrors);
+      setSubmitError(
+        'Every captured photo must have a title and estimated selling price before uploading.',
+      );
       if (firstMissingTitleSlot !== null) {
         titleInputRefs.current[firstMissingTitleSlot]?.focus();
+      } else if (firstMissingPriceSlot !== null) {
+        priceInputRefs.current[firstMissingPriceSlot]?.focus();
       }
       return;
     }
@@ -223,6 +272,7 @@ export function CameraUploadPage({
           photos: [
             {
               imageName: slot.title.trim(),
+              estimatedPrice: slot.estimatedPrice.trim(),
               mimeType: slot.mimeType,
               base64Data: slot.base64Data,
             },
@@ -323,16 +373,19 @@ export function CameraUploadPage({
       </div>
 
       {/* Four Independent Photo Slot Boxes */}
-      <section className="mt-6 grid grid-cols-1 gap-5 md:grid-cols-2">
+      <section className="mt-6 grid grid-cols-2 gap-3.5 lg:grid-cols-4">
         {slots.map((slot, index) => {
           const isProcessing = processingSlot === index;
           const slotError = slotErrors[index];
           const titleError = titleErrors[index];
+          const priceError = priceErrors[index];
 
           return (
             <div
               key={index}
-              className="flex flex-col overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-xs"
+              className={`flex flex-col overflow-hidden rounded-xl border border-slate-200/90 bg-white shadow-xs ${
+                !slot ? 'aspect-square' : ''
+              }`}
             >
               {/* Hidden file inputs: rear camera preferred + gallery fallback */}
               <input
@@ -358,27 +411,27 @@ export function CameraUploadPage({
               />
 
               {/* Slot Header */}
-              <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
-                <span className="font-display text-sm font-bold text-slate-800">
+              <div className="flex shrink-0 items-center justify-between border-b border-slate-100 px-3 py-2">
+                <span className="font-display text-xs font-bold text-slate-800 sm:text-sm">
                   Photo {index + 1}
                 </span>
-                <span className="font-mono text-xs text-slate-500 tabular-nums">
+                <span className="font-mono text-[11px] text-slate-500 tabular-nums">
                   {slot
                     ? `${Math.max(1, Math.round(slot.sizeBytes / 1024))} KB`
-                    : 'Empty slot'}
+                    : 'Empty'}
                 </span>
               </div>
 
               {isProcessing ? (
-                <div className="flex min-h-[240px] flex-col items-center justify-center p-6 text-center">
-                  <Loader2 className="h-8 w-8 animate-spin text-emerald-700" />
-                  <p className="mt-3 text-sm font-medium text-slate-700">
+                <div className="flex flex-1 flex-col items-center justify-center p-3 text-center">
+                  <Loader2 className="h-6 w-6 animate-spin text-emerald-700" />
+                  <p className="mt-2 text-xs font-medium text-slate-700">
                     Preparing photo…
                   </p>
                 </div>
               ) : slot ? (
-                <div className="flex flex-1 flex-col p-4">
-                  <div className="relative aspect-[4/3] w-full overflow-hidden rounded-xl bg-slate-100">
+                <div className="flex flex-1 flex-col p-3">
+                  <div className="relative aspect-square w-full overflow-hidden rounded-lg bg-slate-100">
                     <img
                       src={slot.previewUrl}
                       alt={slot.title || `Captured photo ${index + 1}`}
@@ -387,45 +440,83 @@ export function CameraUploadPage({
                   </div>
 
                   {/* Photo Title Input */}
-                  <div className="mt-4">
+                  <div className="mt-2.5">
                     <label
                       htmlFor={`photo-title-${index}`}
-                      className="block text-xs font-semibold text-slate-700"
+                      className="block text-[11px] font-semibold text-slate-700"
                     >
                       Photo Title <span className="text-red-600">*</span>
                     </label>
-                    <input
+                    <select
                       ref={(el) => {
                         titleInputRefs.current[index] = el;
                       }}
                       id={`photo-title-${index}`}
-                      type="text"
                       required
-                      maxLength={100}
                       disabled={submitting}
                       value={slot.title}
                       onChange={(e) => handleTitleChange(index, e.target.value)}
-                      placeholder="e.g., Sports Day, Seminar, Class Photo"
-                      className={`mt-1.5 block h-11 w-full rounded-xl border bg-white px-3.5 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none ${
+                      className={`mt-1 block h-9 w-full rounded-lg border bg-white px-2.5 text-xs text-slate-900 focus:outline-none ${
                         titleError
                           ? 'border-red-400 focus:border-red-600 focus:ring-2 focus:ring-red-200'
                           : 'border-slate-300 focus:border-emerald-700 focus:ring-2 focus:ring-emerald-200'
                       }`}
-                    />
+                    >
+                      <option value="">Select photo title…</option>
+                      {PHOTO_TITLE_OPTIONS.map((option) => (
+                        <option key={option} value={option}>
+                          {option}
+                        </option>
+                      ))}
+                    </select>
                     {titleError && (
-                      <p className="mt-1 text-xs font-medium text-red-700">
+                      <p className="mt-1 text-[11px] font-medium text-red-700">
                         {titleError}
                       </p>
                     )}
                   </div>
 
-                  {/* Controls: Retake, Edit Title, Remove */}
-                  <div className="mt-4 grid grid-cols-3 gap-2">
+                  {/* Estimated Selling Price Input */}
+                  <div className="mt-2">
+                    <label
+                      htmlFor={`photo-price-${index}`}
+                      className="block text-[11px] font-semibold text-slate-700"
+                    >
+                      Estimated Selling Price <span className="text-red-600">*</span>
+                    </label>
+                    <input
+                      ref={(el) => {
+                        priceInputRefs.current[index] = el;
+                      }}
+                      id={`photo-price-${index}`}
+                      type="text"
+                      inputMode="decimal"
+                      required
+                      maxLength={30}
+                      disabled={submitting}
+                      value={slot.estimatedPrice}
+                      onChange={(e) => handlePriceChange(index, e.target.value)}
+                      placeholder="e.g., 250 or ₹250"
+                      className={`mt-1 block h-9 w-full rounded-lg border bg-white px-2.5 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none ${
+                        priceError
+                          ? 'border-red-400 focus:border-red-600 focus:ring-2 focus:ring-red-200'
+                          : 'border-slate-300 focus:border-emerald-700 focus:ring-2 focus:ring-emerald-200'
+                      }`}
+                    />
+                    {priceError && (
+                      <p className="mt-1 text-[11px] font-medium text-red-700">
+                        {priceError}
+                      </p>
+                    )}
+                  </div>
+
+                  {/* Controls: Retake, Remove */}
+                  <div className="mt-2.5 grid grid-cols-2 gap-2">
                     <button
                       type="button"
                       disabled={submitting}
                       onClick={() => cameraInputRefs.current[index]?.click()}
-                      className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-2.5 text-xs font-semibold text-slate-700 transition-colors hover:border-emerald-700/30 hover:bg-emerald-50 hover:text-emerald-800 disabled:opacity-50"
+                      className="inline-flex min-h-[36px] items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2 text-xs font-semibold text-slate-700 transition-colors hover:border-emerald-700/30 hover:bg-emerald-50 hover:text-emerald-800 disabled:opacity-50"
                     >
                       <RefreshCw className="h-3.5 w-3.5" />
                       <span>Retake</span>
@@ -433,17 +524,8 @@ export function CameraUploadPage({
                     <button
                       type="button"
                       disabled={submitting}
-                      onClick={() => titleInputRefs.current[index]?.focus()}
-                      className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-2.5 text-xs font-semibold text-slate-700 transition-colors hover:border-emerald-700/30 hover:bg-emerald-50 hover:text-emerald-800 disabled:opacity-50"
-                    >
-                      <Pencil className="h-3.5 w-3.5" />
-                      <span>Edit Title</span>
-                    </button>
-                    <button
-                      type="button"
-                      disabled={submitting}
                       onClick={() => handleRemoveSlot(index)}
-                      className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-red-200 bg-red-50/70 px-2.5 text-xs font-semibold text-red-700 transition-colors hover:bg-red-100 disabled:opacity-50"
+                      className="inline-flex min-h-[36px] items-center justify-center gap-1.5 rounded-lg border border-red-200 bg-red-50/70 px-2 text-xs font-semibold text-red-700 transition-colors hover:bg-red-100 disabled:opacity-50"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                       <span>Remove</span>
@@ -451,21 +533,18 @@ export function CameraUploadPage({
                   </div>
                 </div>
               ) : (
-                <div className="flex flex-1 flex-col items-center justify-center p-6 text-center">
+                <div className="flex min-h-0 flex-1 flex-col items-center justify-center p-2.5 text-center sm:p-3">
                   <button
                     type="button"
                     disabled={submitting}
                     onClick={() => cameraInputRefs.current[index]?.click()}
-                    className="group flex w-full flex-col items-center justify-center rounded-2xl border-2 border-dashed border-emerald-700/30 bg-emerald-50/40 px-4 py-8 transition-colors hover:border-emerald-700 hover:bg-emerald-50 disabled:opacity-50"
+                    className="group flex w-full flex-1 flex-col items-center justify-center rounded-lg border-2 border-dashed border-emerald-700/30 bg-emerald-50/40 px-2 py-2 transition-colors hover:border-emerald-700 hover:bg-emerald-50 disabled:opacity-50"
                   >
-                    <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-700 text-white shadow-sm transition-transform group-hover:scale-105">
-                      <Camera className="h-7 w-7" />
+                    <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-emerald-700 text-white shadow-sm transition-transform group-hover:scale-105">
+                      <Camera className="h-4 w-4" />
                     </span>
-                    <span className="mt-3.5 font-display text-sm font-bold text-slate-900">
+                    <span className="mt-1.5 font-display text-xs font-bold text-slate-900">
                       Capture Photo {index + 1}
-                    </span>
-                    <span className="mt-1 text-xs text-slate-600">
-                      Opens mobile rear camera
                     </span>
                   </button>
 
@@ -473,14 +552,14 @@ export function CameraUploadPage({
                     type="button"
                     disabled={submitting}
                     onClick={() => galleryInputRefs.current[index]?.click()}
-                    className="mt-3 inline-flex min-h-[40px] items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900 disabled:opacity-50"
+                    className="mt-1.5 inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900 disabled:opacity-50"
                   >
-                    <FolderUp className="h-3.5 w-3.5" />
-                    <span>Or choose image from device gallery</span>
+                    <FolderUp className="h-3 w-3 shrink-0" />
+                    <span className="truncate">From gallery</span>
                   </button>
 
                   {slotError && (
-                    <p className="mt-2 text-xs font-medium text-red-700">{slotError}</p>
+                    <p className="mt-1 text-[10px] font-medium text-red-700">{slotError}</p>
                   )}
                 </div>
               )}
@@ -508,30 +587,31 @@ export function CameraUploadPage({
 
       {/* Pre-Submission Preview Strip */}
       {capturedCount > 0 && (
-        <section className="mt-8 rounded-2xl border border-slate-200 bg-white p-5 sm:p-6">
-          <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-            <h2 className="font-display text-base font-bold text-slate-900">
+        <section className="mt-5 rounded-xl border border-slate-200 bg-white p-3.5 sm:p-4">
+          <div className="flex items-center justify-between border-b border-slate-100 pb-2">
+            <h2 className="font-display text-sm font-bold text-slate-900">
               Preview Before Submitting
             </h2>
-            <span className="font-mono text-xs text-slate-500 tabular-nums">
+            <span className="font-mono text-[11px] text-slate-500 tabular-nums">
               {capturedCount} ready
             </span>
           </div>
-          <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <div className="mt-2.5 grid grid-cols-3 gap-2 sm:grid-cols-4 md:grid-cols-6">
             {capturedSlots.map((slot) => (
               <div
                 key={slot.slotIndex}
-                className="overflow-hidden rounded-xl border border-slate-200 bg-slate-50"
+                className="overflow-hidden rounded-lg border border-slate-200 bg-slate-50"
               >
-                <div className="aspect-[4/3] w-full overflow-hidden bg-slate-200">
+                <div className="aspect-square w-full overflow-hidden bg-slate-200">
                   <img
                     src={slot.previewUrl}
                     alt={slot.title || `Photo ${slot.slotIndex + 1}`}
                     className="h-full w-full object-cover"
                   />
                 </div>
-                <p className="truncate px-2.5 py-2 text-xs font-semibold text-slate-800">
+                <p className="truncate px-2 py-1 text-[11px] font-semibold text-slate-800">
                   {slot.title.trim() || 'Untitled photo'}
+                  {slot.estimatedPrice.trim() ? ` · ${slot.estimatedPrice.trim()}` : ''}
                 </p>
               </div>
             ))}
@@ -568,13 +648,7 @@ export function CameraUploadPage({
       )}
 
       {/* Submit Button */}
-      <div className="mt-8 flex flex-col items-stretch justify-between gap-4 border-t border-slate-200/80 pt-6 sm:flex-row sm:items-center">
-        <p className="text-xs text-slate-500">
-          Each photo is saved individually in the{' '}
-          <strong className="text-slate-700">{department}</strong> department gallery
-          database.
-        </p>
-
+      <div className="mt-8 flex flex-col items-stretch justify-end gap-4 border-t border-slate-200/80 pt-6 sm:flex-row sm:items-center">
         <button
           type="button"
           disabled={capturedCount === 0 || submitting}

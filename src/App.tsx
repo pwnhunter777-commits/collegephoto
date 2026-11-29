@@ -1,4 +1,4 @@
-import {useCallback, useEffect, useState} from 'react';
+import {useCallback, useEffect, useRef, useState} from 'react';
 import {AdminModal} from './components/AdminModal';
 import {CameraUploadPage} from './components/CameraUploadPage';
 import {DepartmentGalleryPage} from './components/DepartmentGalleryPage';
@@ -23,10 +23,75 @@ const EMPTY_SUMMARIES: DepartmentSummary[] = DEPARTMENTS.map((dept) => ({
   latestPhoto: null,
 }));
 
+interface AppHistoryState {
+  __collegeGallery: true;
+  depth: number;
+  page: AppPage;
+  department: DepartmentName | null;
+  lightboxIndex: number | null;
+  adminOpen?: boolean;
+}
+
+function readAppHistoryState(): AppHistoryState | null {
+  try {
+    const raw = window.history.state as Partial<AppHistoryState> | null;
+    if (raw && raw.__collegeGallery) {
+      return {
+        __collegeGallery: true,
+        depth: typeof raw.depth === 'number' ? raw.depth : 0,
+        page: raw.page || 'home',
+        department: raw.department ?? null,
+        lightboxIndex: typeof raw.lightboxIndex === 'number' ? raw.lightboxIndex : null,
+        adminOpen: Boolean(raw.adminOpen),
+      };
+    }
+  } catch {
+    // Ignore restricted history access
+  }
+  return null;
+}
+
+function pushAppHistory(
+  next: Omit<AppHistoryState, '__collegeGallery' | 'depth'>,
+): void {
+  try {
+    const currentDepth = readAppHistoryState()?.depth ?? 0;
+    window.history.pushState(
+      {
+        __collegeGallery: true,
+        depth: currentDepth + 1,
+        ...next,
+      } satisfies AppHistoryState,
+      '',
+    );
+  } catch {
+    // Ignore history API errors
+  }
+}
+
+function replaceAppHistory(
+  next: Omit<AppHistoryState, '__collegeGallery' | 'depth'>,
+): void {
+  try {
+    const currentDepth = readAppHistoryState()?.depth ?? 0;
+    window.history.replaceState(
+      {
+        __collegeGallery: true,
+        depth: currentDepth,
+        ...next,
+      } satisfies AppHistoryState,
+      '',
+    );
+  } catch {
+    // Ignore history API errors
+  }
+}
+
 export default function App() {
   const [currentPage, setCurrentPage] = useState<AppPage>('home');
   const [selectedDepartment, setSelectedDepartment] =
     useState<DepartmentName | null>(null);
+  const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
 
   const [summaries, setSummaries] =
     useState<DepartmentSummary[]>(EMPTY_SUMMARIES);
@@ -44,6 +109,18 @@ export default function App() {
 
   const [adminModalOpen, setAdminModalOpen] = useState(false);
   const [adminToken, setAdminToken] = useState<string | null>(null);
+
+  const loadedGalleryDeptRef = useRef<DepartmentName | null>(null);
+  const currentPageRef = useRef<AppPage>(currentPage);
+  const uploaderDepartmentRef = useRef<DepartmentName | ''>(uploaderDepartment);
+
+  useEffect(() => {
+    currentPageRef.current = currentPage;
+  }, [currentPage]);
+
+  useEffect(() => {
+    uploaderDepartmentRef.current = uploaderDepartment;
+  }, [uploaderDepartment]);
 
   const loadSummaries = useCallback(async () => {
     setSummariesLoading(true);
@@ -63,6 +140,7 @@ export default function App() {
   }, []);
 
   const loadDepartmentGallery = useCallback(async (dept: DepartmentName) => {
+    loadedGalleryDeptRef.current = dept;
     setGalleryLoading(true);
     setGalleryError(null);
     try {
@@ -83,9 +161,91 @@ export default function App() {
     loadSummaries();
   }, [loadSummaries]);
 
+  // Initialize history baseline and handle phone/browser Back & Forward buttons
+  useEffect(() => {
+    const existing = readAppHistoryState();
+    if (!existing) {
+      replaceAppHistory({page: 'home', department: null, lightboxIndex: null});
+    } else if (existing.page === 'gallery' && existing.department) {
+      setSelectedDepartment(existing.department);
+      setCurrentPage('gallery');
+      setLightboxIndex(existing.lightboxIndex);
+      loadDepartmentGallery(existing.department);
+    } else if (existing.page === 'uploader') {
+      setCurrentPage('uploader');
+    } else if (existing.page === 'camera' && uploaderDepartmentRef.current) {
+      setCurrentPage('camera');
+    } else {
+      replaceAppHistory({page: 'home', department: null, lightboxIndex: null});
+    }
+
+    const handlePopState = (event: PopStateEvent) => {
+      const raw = event.state as Partial<AppHistoryState> | null;
+      const prevPage = currentPageRef.current;
+
+      setAdminModalOpen(Boolean(raw?.adminOpen));
+
+      if (!raw || !raw.__collegeGallery || raw.page === 'home') {
+        setCurrentPage('home');
+        setSelectedDepartment(null);
+        setLightboxIndex(null);
+        loadSummaries();
+        if (!raw?.adminOpen && prevPage !== 'home') {
+          window.scrollTo({top: 0, behavior: 'smooth'});
+        }
+        return;
+      }
+
+      if (raw.page === 'gallery' && raw.department) {
+        const nextDept = raw.department;
+        setSelectedDepartment(nextDept);
+        setCurrentPage('gallery');
+        setLightboxIndex(
+          typeof raw.lightboxIndex === 'number' ? raw.lightboxIndex : null,
+        );
+        if (loadedGalleryDeptRef.current !== nextDept) {
+          loadDepartmentGallery(nextDept);
+        }
+        if (prevPage !== 'gallery') {
+          window.scrollTo({top: 0, behavior: 'smooth'});
+        }
+        return;
+      }
+
+      if (raw.page === 'uploader') {
+        setCurrentPage('uploader');
+        setLightboxIndex(null);
+        window.scrollTo({top: 0, behavior: 'smooth'});
+        return;
+      }
+
+      if (raw.page === 'camera') {
+        if (uploaderDepartmentRef.current) {
+          setCurrentPage('camera');
+          setLightboxIndex(null);
+          window.scrollTo({top: 0, behavior: 'smooth'});
+        } else {
+          setCurrentPage('uploader');
+          setLightboxIndex(null);
+          replaceAppHistory({page: 'uploader', department: null, lightboxIndex: null});
+        }
+      }
+    };
+
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, [loadDepartmentGallery, loadSummaries]);
+
   const handleNavigateHome = () => {
+    const state = readAppHistoryState();
+    if (state && state.depth > 0) {
+      window.history.go(-state.depth);
+      return;
+    }
     setCurrentPage('home');
     setSelectedDepartment(null);
+    setLightboxIndex(null);
+    replaceAppHistory({page: 'home', department: null, lightboxIndex: null});
     loadSummaries();
     window.scrollTo({top: 0, behavior: 'smooth'});
   };
@@ -93,25 +253,102 @@ export default function App() {
   const handleOpenDepartmentGallery = (dept: DepartmentName) => {
     setSelectedDepartment(dept);
     setCurrentPage('gallery');
+    setLightboxIndex(null);
+    pushAppHistory({page: 'gallery', department: dept, lightboxIndex: null});
     loadDepartmentGallery(dept);
     window.scrollTo({top: 0, behavior: 'smooth'});
   };
 
+  const handleOpenLightbox = (index: number) => {
+    if (!selectedDepartment) return;
+    setLightboxIndex(index);
+    pushAppHistory({
+      page: 'gallery',
+      department: selectedDepartment,
+      lightboxIndex: index,
+    });
+  };
+
+  const handleUpdateLightboxIndex = (index: number) => {
+    if (!selectedDepartment) return;
+    setLightboxIndex(index);
+    replaceAppHistory({
+      page: 'gallery',
+      department: selectedDepartment,
+      lightboxIndex: index,
+    });
+  };
+
+  const handleCloseLightbox = () => {
+    const state = readAppHistoryState();
+    if (state && state.lightboxIndex !== null && state.depth > 0) {
+      window.history.back();
+      return;
+    }
+    setLightboxIndex(null);
+  };
+
   const handleStartUpload = () => {
     setCurrentPage('uploader');
+    setLightboxIndex(null);
+    pushAppHistory({page: 'uploader', department: null, lightboxIndex: null});
     window.scrollTo({top: 0, behavior: 'smooth'});
+  };
+
+  const handleUploaderBack = () => {
+    const state = readAppHistoryState();
+    if (state && state.depth > 0) {
+      window.history.back();
+      return;
+    }
+    handleNavigateHome();
   };
 
   const handleUploaderConfirm = (name: string, dept: DepartmentName) => {
     setUploaderName(name);
     setUploaderDepartment(dept);
     setCurrentPage('camera');
+    pushAppHistory({page: 'camera', department: dept, lightboxIndex: null});
     window.scrollTo({top: 0, behavior: 'smooth'});
+  };
+
+  const handleCameraBack = () => {
+    const state = readAppHistoryState();
+    if (state && state.depth > 0) {
+      window.history.back();
+      return;
+    }
+    setCurrentPage('uploader');
+    replaceAppHistory({page: 'uploader', department: null, lightboxIndex: null});
   };
 
   const handleUploadComplete = (dept: DepartmentName) => {
     loadSummaries();
-    handleOpenDepartmentGallery(dept);
+    setSelectedDepartment(dept);
+    setCurrentPage('gallery');
+    setLightboxIndex(null);
+    replaceAppHistory({page: 'gallery', department: dept, lightboxIndex: null});
+    loadDepartmentGallery(dept);
+    window.scrollTo({top: 0, behavior: 'smooth'});
+  };
+
+  const handleOpenAdmin = () => {
+    setAdminModalOpen(true);
+    pushAppHistory({
+      page: currentPage,
+      department: selectedDepartment,
+      lightboxIndex,
+      adminOpen: true,
+    });
+  };
+
+  const handleCloseAdmin = () => {
+    const state = readAppHistoryState();
+    if (state?.adminOpen && state.depth > 0) {
+      window.history.back();
+      return;
+    }
+    setAdminModalOpen(false);
   };
 
   const handleAdminMutated = () => {
@@ -127,6 +364,7 @@ export default function App() {
         currentPage={currentPage}
         selectedDepartment={selectedDepartment}
         onNavigateHome={handleNavigateHome}
+        onOpenAdmin={handleOpenAdmin}
       />
 
       <div className="flex-1">
@@ -147,6 +385,10 @@ export default function App() {
             photos={galleryPhotos}
             loading={galleryLoading}
             error={galleryError}
+            lightboxIndex={lightboxIndex}
+            onOpenLightbox={handleOpenLightbox}
+            onUpdateLightboxIndex={handleUpdateLightboxIndex}
+            onCloseLightbox={handleCloseLightbox}
             onRetry={() => loadDepartmentGallery(selectedDepartment)}
             onBackHome={handleNavigateHome}
           />
@@ -156,7 +398,7 @@ export default function App() {
           <UploaderDetailsPage
             initialName={uploaderName}
             initialDepartment={uploaderDepartment}
-            onBack={handleNavigateHome}
+            onBack={handleUploaderBack}
             onConfirm={handleUploaderConfirm}
           />
         )}
@@ -165,34 +407,18 @@ export default function App() {
           <CameraUploadPage
             uploaderName={uploaderName}
             department={uploaderDepartment}
-            onBack={() => setCurrentPage('uploader')}
+            onBack={handleCameraBack}
             onUploadComplete={handleUploadComplete}
             onReturnHome={handleNavigateHome}
           />
         )}
       </div>
 
-      <footer className="border-t border-slate-200/80 bg-white py-5 text-center text-xs text-slate-500">
-        <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-2 px-4 sm:flex-row sm:px-6 lg:px-8">
-          <span>College Photo Gallery · Department Archive</span>
-          <div className="flex items-center gap-4">
-            <span>BPT 1st–4th Year &amp; Staffs</span>
-            <button
-              type="button"
-              onClick={() => setAdminModalOpen(true)}
-              className="text-slate-500 underline-offset-4 hover:text-emerald-800 hover:underline"
-            >
-              Admin
-            </button>
-          </div>
-        </div>
-      </footer>
-
       <AdminModal
         isOpen={adminModalOpen}
         adminToken={adminToken}
         onTokenChange={setAdminToken}
-        onClose={() => setAdminModalOpen(false)}
+        onClose={handleCloseAdmin}
         onPhotosMutated={handleAdminMutated}
       />
     </div>

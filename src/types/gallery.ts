@@ -17,6 +17,7 @@ export interface PhotoRecord {
   uploadDate: string;
   uploadTime: string;
   fileName: string;
+  estimatedPrice?: string;
   createdAtIso?: string;
 }
 
@@ -32,6 +33,7 @@ export interface PendingPhotoSlot {
   base64Data: string;
   mimeType: string;
   title: string;
+  estimatedPrice: string;
   originalFileName: string;
   sizeBytes: number;
 }

@@ -18,6 +18,10 @@ interface DepartmentGalleryPageProps {
   photos: PhotoRecord[];
   loading: boolean;
   error: string | null;
+  lightboxIndex: number | null;
+  onOpenLightbox: (index: number) => void;
+  onUpdateLightboxIndex: (index: number) => void;
+  onCloseLightbox: () => void;
   onRetry: () => void;
   onBackHome: () => void;
 }
@@ -27,10 +31,13 @@ export function DepartmentGalleryPage({
   photos,
   loading,
   error,
+  lightboxIndex,
+  onOpenLightbox,
+  onUpdateLightboxIndex,
+  onCloseLightbox,
   onRetry,
   onBackHome,
 }: DepartmentGalleryPageProps) {
-  const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
   const [lightboxFailed, setLightboxFailed] = useState(false);
   const [downloading, setDownloading] = useState(false);
   const [downloadError, setDownloadError] = useState<string | null>(null);
@@ -43,25 +50,21 @@ export function DepartmentGalleryPage({
   }, [lightboxIndex, activePhoto?.imageUrl]);
 
   const handleCloseLightbox = useCallback(() => {
-    setLightboxIndex(null);
     setDownloadError(null);
-  }, []);
+    onCloseLightbox();
+  }, [onCloseLightbox]);
 
   const handlePrev = useCallback(() => {
     setDownloadError(null);
-    setLightboxIndex((prev) => {
-      if (prev === null || photos.length === 0) return null;
-      return (prev - 1 + photos.length) % photos.length;
-    });
-  }, [photos.length]);
+    if (lightboxIndex === null || photos.length === 0) return;
+    onUpdateLightboxIndex((lightboxIndex - 1 + photos.length) % photos.length);
+  }, [lightboxIndex, onUpdateLightboxIndex, photos.length]);
 
   const handleNext = useCallback(() => {
     setDownloadError(null);
-    setLightboxIndex((prev) => {
-      if (prev === null || photos.length === 0) return null;
-      return (prev + 1) % photos.length;
-    });
-  }, [photos.length]);
+    if (lightboxIndex === null || photos.length === 0) return;
+    onUpdateLightboxIndex((lightboxIndex + 1) % photos.length);
+  }, [lightboxIndex, onUpdateLightboxIndex, photos.length]);
 
   useEffect(() => {
     if (lightboxIndex === null) return;
@@ -183,7 +186,7 @@ export function DepartmentGalleryPage({
             <GalleryPhotoCard
               key={photo.imageId}
               photo={photo}
-              onClick={() => setLightboxIndex(idx)}
+              onClick={() => onOpenLightbox(idx)}
             />
           ))}
         </div>
@@ -289,6 +292,9 @@ export function DepartmentGalleryPage({
                 <strong className="font-semibold text-white">
                   {activePhoto.uploaderName}
                 </strong>
+                {activePhoto.estimatedPrice
+                  ? ` · Est. Price: ${activePhoto.estimatedPrice}`
+                  : ''}
               </span>
               <span className="font-mono text-xs tabular-nums text-slate-300">
                 {formatDisplayDate(activePhoto.uploadDate)}
@@ -341,6 +347,7 @@ function GalleryPhotoCard({photo, onClick}: GalleryPhotoCardProps) {
       <div className="flex flex-1 flex-col justify-between p-4">
         <h2 className="line-clamp-1 font-display text-base font-bold text-slate-900 group-hover:text-emerald-800">
           {photo.imageName}
+          {photo.estimatedPrice ? ` · ${photo.estimatedPrice}` : ''}
         </h2>
         <p className="mt-1.5 truncate text-xs text-slate-500 tabular-nums">
           <span>{photo.uploaderName}</span>

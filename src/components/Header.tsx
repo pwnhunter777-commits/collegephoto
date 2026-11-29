@@ -1,16 +1,18 @@
-import {ArrowLeft} from 'lucide-react';
+import {ArrowLeft, ShieldCheck} from 'lucide-react';
 import type {AppPage, DepartmentName} from '../types/gallery';
 
 interface HeaderProps {
   currentPage: AppPage;
   selectedDepartment: DepartmentName | null;
   onNavigateHome: () => void;
+  onOpenAdmin: () => void;
 }
 
 export function Header({
   currentPage,
   selectedDepartment,
   onNavigateHome,
+  onOpenAdmin,
 }: HeaderProps) {
   return (
     <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/95 backdrop-blur-md">
@@ -57,7 +59,7 @@ export function Header({
           )}
         </nav>
 
-        {/* Zone 3: Mobile Home back link when away from home */}
+        {/* Zone 3: Mobile Home link + Admin Button */}
         <div className="flex items-center gap-2 shrink-0">
           {currentPage !== 'home' && (
             <button
@@ -69,6 +71,14 @@ export function Header({
               Home
             </button>
           )}
+          <button
+            type="button"
+            onClick={onOpenAdmin}
+            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition-colors hover:border-emerald-700/40 hover:bg-emerald-50 hover:text-emerald-800 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
+          >
+            <ShieldCheck className="h-3.5 w-3.5 text-emerald-700" />
+            <span>Admin</span>
+          </button>
         </div>
       </div>
     </header>

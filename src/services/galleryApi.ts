@@ -6,6 +6,7 @@ import type {
 
 export interface UploadPhotoPayloadItem {
   imageName: string;
+  estimatedPrice?: string;
   mimeType: string;
   base64Data: string;
 }
@@ -135,9 +136,9 @@ export async function setupAdminPassword(password: string): Promise<string> {
     ok: boolean;
     token?: string;
     error?: string;
-  }>(res, 'Failed to set up admin password.');
+  }>(res, 'Failed to set up admin PIN.');
   if (!data.token) {
-    throw new Error('Failed to set up admin password.');
+    throw new Error('Failed to set up admin PIN.');
   }
   return data.token;
 }
@@ -152,9 +153,9 @@ export async function loginAdmin(password: string): Promise<string> {
     ok: boolean;
     token?: string;
     error?: string;
-  }>(res, 'Incorrect admin password.');
+  }>(res, 'Incorrect admin PIN.');
   if (!data.token) {
-    throw new Error('Incorrect admin password.');
+    throw new Error('Incorrect admin PIN.');
   }
   return data.token;
 }
