@@ -32,10 +32,10 @@ export function HomePage({
           <div className="flex items-start">
             <div className="space-y-1">
               <p className="text-[11px] font-semibold tracking-wide text-emerald-800">
-                Department Archive · Campus Moments
+                College Photo Gallery · Upcycled Creations
               </p>
               <h1 className="font-display text-xl font-bold tracking-tight text-slate-900 sm:text-2xl [text-wrap:balance]">
-                College Photo Gallery
+                Trash to Treasure
               </h1>
             </div>
           </div>

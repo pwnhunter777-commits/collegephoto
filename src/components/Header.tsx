@@ -24,7 +24,7 @@ export function Header({
           className="flex min-h-[44px] items-center text-left whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700 rounded-lg"
         >
           <span className="font-display text-base font-bold tracking-tight text-slate-900 sm:text-lg">
-            College Photo Gallery
+            Trash to Treasure
           </span>
         </button>
 

@@ -166,17 +166,25 @@ export default function App() {
     const existing = readAppHistoryState();
     if (!existing) {
       replaceAppHistory({page: 'home', department: null, lightboxIndex: null});
-    } else if (existing.page === 'gallery' && existing.department) {
-      setSelectedDepartment(existing.department);
-      setCurrentPage('gallery');
-      setLightboxIndex(existing.lightboxIndex);
-      loadDepartmentGallery(existing.department);
-    } else if (existing.page === 'uploader') {
-      setCurrentPage('uploader');
-    } else if (existing.page === 'camera' && uploaderDepartmentRef.current) {
-      setCurrentPage('camera');
     } else {
-      replaceAppHistory({page: 'home', department: null, lightboxIndex: null});
+      setAdminModalOpen(Boolean(existing.adminOpen));
+      if (existing.page === 'gallery' && existing.department) {
+        setSelectedDepartment(existing.department);
+        setCurrentPage('gallery');
+        setLightboxIndex(existing.lightboxIndex);
+        loadDepartmentGallery(existing.department);
+      } else if (existing.page === 'uploader') {
+        setCurrentPage('uploader');
+      } else if (existing.page === 'camera' && uploaderDepartmentRef.current) {
+        setCurrentPage('camera');
+      } else {
+        replaceAppHistory({
+          page: 'home',
+          department: null,
+          lightboxIndex: null,
+          adminOpen: Boolean(existing.adminOpen),
+        });
+      }
     }
 
     const handlePopState = (event: PopStateEvent) => {

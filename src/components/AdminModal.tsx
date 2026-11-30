@@ -17,6 +17,7 @@ import {
   X,
 } from 'lucide-react';
 import {
+  ApiHttpError,
   deleteAdminPhoto,
   fetchAdminPhotos,
   fetchAdminStatus,
@@ -70,24 +71,43 @@ export function AdminModal({
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
 
-  const loadAllAdminPhotos = useCallback(async (token: string) => {
-    setLoadingPhotos(true);
-    setPhotoError(null);
-    try {
-      const list = await fetchAdminPhotos(token);
-      setPhotos(list);
-    } catch (err) {
-      setPhotoError(
-        err instanceof Error ? err.message : 'Failed to load admin photos.',
-      );
-    } finally {
-      setLoadingPhotos(false);
-    }
-  }, []);
+  const resetToExpiredSession = useCallback(() => {
+    onTokenChange(null);
+    setPhotos([]);
+    setSelectedDept(null);
+    setExpandedStudentKey(null);
+    setConfirmDeleteStudentKey(null);
+    setConfirmDeleteId(null);
+    setAuthError('Admin session expired. Please enter the admin PIN again.');
+  }, [onTokenChange]);
+
+  const loadAllAdminPhotos = useCallback(
+    async (token: string) => {
+      setLoadingPhotos(true);
+      setPhotoError(null);
+      try {
+        const list = await fetchAdminPhotos(token);
+        setPhotos(list);
+      } catch (err) {
+        if (err instanceof ApiHttpError && err.status === 401) {
+          resetToExpiredSession();
+          return;
+        }
+        setPhotoError(
+          err instanceof Error ? err.message : 'Failed to load admin photos.',
+        );
+      } finally {
+        setLoadingPhotos(false);
+      }
+    },
+    [resetToExpiredSession],
+  );
 
   useEffect(() => {
-    if (!isOpen) return;
-    setAuthError(null);
+    if (!isOpen) {
+      setAuthError(null);
+      return;
+    }
     setShowPassword(false);
     setShowConfirmPassword(false);
 
@@ -100,6 +120,7 @@ export function AdminModal({
         .catch(() => {})
         .finally(() => setCheckingStatus(false));
     } else {
+      setAuthError(null);
       loadAllAdminPhotos(adminToken);
     }
   }, [isOpen, adminToken, loadAllAdminPhotos]);
@@ -204,6 +225,10 @@ export function AdminModal({
       setConfirmDeleteId(null);
       onPhotosMutated();
     } catch (err) {
+      if (err instanceof ApiHttpError && err.status === 401) {
+        resetToExpiredSession();
+        return;
+      }
       setPhotoError(
         err instanceof Error ? err.message : 'Failed to delete photo.',
       );
@@ -227,6 +252,10 @@ export function AdminModal({
       setExpandedStudentKey(null);
       onPhotosMutated();
     } catch (err) {
+      if (err instanceof ApiHttpError && err.status === 401) {
+        resetToExpiredSession();
+        return;
+      }
       setPhotoError(
         err instanceof Error
           ? err.message

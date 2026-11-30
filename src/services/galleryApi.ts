@@ -22,6 +22,16 @@ interface ApiErrorShape {
   error?: string;
 }
 
+export class ApiHttpError extends Error {
+  status: number;
+
+  constructor(message: string, status: number) {
+    super(message);
+    this.name = 'ApiHttpError';
+    this.status = status;
+  }
+}
+
 async function parseApiResponse<T extends ApiErrorShape>(
   res: Response,
   fallbackError: string,
@@ -38,19 +48,23 @@ async function parseApiResponse<T extends ApiErrorShape>(
 
   if (!res.ok || !parsed || parsed.ok === false) {
     if (parsed?.error) {
-      throw new Error(parsed.error);
+      throw new ApiHttpError(parsed.error, res.status);
     }
     if (res.status === 413) {
-      throw new Error('Photo payload is too large for the server limit. Please retake or pick a smaller image.');
+      throw new ApiHttpError(
+        'Photo payload is too large for the server limit. Please retake or pick a smaller image.',
+        res.status,
+      );
     }
     if (res.status === 504) {
-      throw new Error('Upload timed out on the server. Please try again.');
+      throw new ApiHttpError('Upload timed out on the server. Please try again.', res.status);
     }
     const trimmed = rawText.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
-    throw new Error(
+    throw new ApiHttpError(
       trimmed && trimmed.length < 180
         ? trimmed
         : `${fallbackError} (HTTP ${res.status})`,
+      res.status,
     );
   }
 
